@@ -85,19 +85,19 @@ class CourseFolderTest(unittest.TestCase):
                 (old / "a.pdf").write_bytes(b"x")
                 store.save_manifest({"cm:1": {"version": "v", "files": ["a.pdf"], "course": "1", "dir": str(old)}})
                 (root / "courses" / "CD5678 Law").mkdir(parents=True)
-                cfg = Config(base_url="x", output_dir=str(root / "out"), course_root=str(root / "courses"))
+                cfg = Config(base_url="x", output_dir=str(root / "out"), course_root=str(root / "courses"), folders="week")
                 mat = Material("cm:1", "1", "Slides", "resource", section="Week 3 (w/c 5 Oct)", section_number=3, downloadable=True)
                 snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], materials=[mat])
                 plan = download.relocate(snap, cfg, dry_run=True)
                 self.assertEqual(len(plan), 1)
                 self.assertTrue((old / "a.pdf").exists())  # dry run moves nothing
                 download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
-                new = root / "courses" / "CD5678 Law" / "Moodle 原件" / "03 Week 3 (w_c 5 Oct)" / "a.pdf"
+                new = root / "courses" / "CD5678 Law" / "Moodle 原件" / "Week 03" / "a.pdf"
                 self.assertTrue(new.exists())
                 self.assertFalse(old.exists())  # emptied download folder removed
                 self.assertEqual(store.load_manifest()["cm:1"]["dir"], str(new.parent))
                 # switching section folders off moves it back up, and the empty week folder goes
-                cfg.by_section = False
+                cfg.folders = "off"
                 download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
                 self.assertTrue((root / "courses" / "CD5678 Law" / "Moodle 原件" / "a.pdf").exists())
                 self.assertFalse(new.parent.exists())
@@ -110,25 +110,105 @@ class CourseFolderTest(unittest.TestCase):
             root = Path(tmp)
             with mock.patch.dict(os.environ, {"STUDY_RADAR_HOME": str(root / "state")}):
                 course = root / "courses" / "CD5678 Law"
-                week = course / "Moodle 原件" / "03 Week 3"
+                week = course / "Moodle 原件" / "Week 03"
                 week.mkdir(parents=True)
                 (week / "a.pdf").write_bytes(b"x")
                 (course / "my notes.md").write_text("mine")
                 store.save_manifest({"cm:1": {"version": "v", "files": ["a.pdf"], "course": "1", "dir": str(week)}})
-                cfg = Config(base_url="x", output_dir=str(root / "out"))  # no course root any more
+                cfg = Config(base_url="x", output_dir=str(root / "out"), folders="week")  # no course root any more
                 mat = Material("cm:1", "1", "Slides", "resource", section="Week 3", section_number=3, downloadable=True)
                 snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], materials=[mat])
                 download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
-                self.assertTrue((root / "out" / "课件" / "Law" / "03 Week 3" / "a.pdf").exists())
+                self.assertTrue((root / "out" / "课件" / "Law" / "Week 03" / "a.pdf").exists())
                 self.assertFalse((course / "Moodle 原件").exists())  # emptied download folder removed
                 self.assertTrue((course / "my notes.md").exists())  # the student's own folder untouched
 
     def test_section_folder_names(self):
-        from study_radar.download import HIDDEN_DIR, UNSORTED_DIR, section_folder
+        from study_radar.download import OTHER_DIR, section_folder, section_label
 
-        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource", section="Week 11:  Trade", section_number=11)), "11 Week 11_ Trade")
-        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource", hidden=True, section_number=3)), HIDDEN_DIR)
-        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource")), UNSORTED_DIR)
+        wk = Material("cm:1", "1", "x", "resource", section="Week 11:  Trade", section_number=11)
+        self.assertEqual(section_folder(wk, style="week"), "Week 11")
+        self.assertEqual(section_folder(wk, style="title"), "Week 11_ Trade")
+        self.assertEqual(section_label("1.2 Term 01: Week 02 (2026, SEP 21 – 25)", "title"), "1.2 Term 01_ Week 02 (2026, SEP 21 – 25)")
+
+        for title, want in [
+            ("Academic Week 02 Class introductions (21-25 September 2026)", "Week 02"),
+            ("1.10 Term 01: Week 10 (2026, NOV 16 – NOV 20) Content Analysis", "Week 10"),
+            ("Week 6(week commencing 19th October)", "Week 06"),
+            ("Weeks 7 and 8: Reading", "Week 07-08"),
+            ("Assessment Information (2026-2027)", "Assessment Information"),
+            ("01 General", "General"),
+            ("MODULE ASSESSMENT INFORMATION", "MODULE ASSESSMENT INFORMATION"),
+        ]:
+            self.assertEqual(section_label(title, "week"), want, title)
+        course = Course("1", "AB1", "x", sections=[
+            {"number": 6, "title": "Week 6 (week commencing 19th October)"},
+            {"number": 20, "title": "Week 6 (19) - 24/02/2020 - 28/02/2020"},
+        ])
+        self.assertEqual(section_folder(Material("cm:2", "1", "x", "resource", section="Week 6", section_number=6), course, "week"), "Week 06")
+        # a second section with the same name is named after its full title instead
+        self.assertEqual(section_folder(Material("cm:3", "1", "x", "resource", section="Week 6", section_number=20), course, "week"), "Week 6 (19) - 24_02_2020 - 28_02_2020")
+        same = Course("1", "AB1", "x", sections=[{"number": 1, "title": "Readings"}, {"number": 2, "title": "Readings"}])
+        self.assertEqual(section_folder(Material("cm:4", "1", "x", "resource", section_number=2), same, "title"), "Readings 第 2 个同名栏目")
+        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource")), OTHER_DIR)
+
+    def test_keep_current_year_only(self):
+        from study_radar.current import academic_year_start, is_old_section, keep_current
+
+        c = Course("1", "M22870-2026/27-SMSEP", "Trade (2026/27)", sections=[
+            {"number": 6, "title": "Week 6(week commencing 19th October)"},
+            {"number": 7, "title": "Past papers 2025"},
+            {"number": 20, "title": "Week 6 (19) - 24/02/2020 - 28/02/2020"},
+            {"number": 21, "title": "Revision (7 June 2027)"},
+        ])
+        start = academic_year_start(c, date(2026, 11, 27))
+        self.assertEqual(start, date(2026, 8, 1))
+        self.assertTrue(is_old_section("Week 6 (19) - 24/02/2020 - 28/02/2020", start))
+        self.assertTrue(is_old_section("Week 3 (12 October 2025)", start))
+        self.assertFalse(is_old_section("Past papers 2025", start))  # a year alone is not a date
+        self.assertFalse(is_old_section("Revision (7 June 2027)", start))
+        mats = [
+            Material("cm:1", "1", "a", "resource", section_number=6),
+            Material("cm:2", "1", "b", "resource", section_number=20),
+            Material("cm:3", "1", "c", "resource", hidden=True),
+            Material("cm:4", "1", "d", "resource", section_number=7),
+        ]
+        snap = keep_current(Snapshot("moodle", "x", int(time.mktime((2026, 11, 27, 12, 0, 0, 0, 0, -1))), courses=[c], materials=mats))
+        self.assertEqual([m.id for m in snap.materials], ["cm:1", "cm:4"])
+        self.assertEqual(snap.excluded, ["cm:2", "cm:3"])
+        self.assertEqual([s["number"] for s in c.sections], [6, 7, 21])
+
+    def test_left_out_files_are_deleted(self):
+        from study_radar import download, store
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.dict(os.environ, {"STUDY_RADAR_HOME": str(root / "state")}):
+                old = root / "out" / "课件" / "Law" / "其他文件"
+                old.mkdir(parents=True)
+                (old / "old.pdf").write_bytes(b"x")
+                keep = root / "out" / "课件" / "Law" / "Week 03"
+                keep.mkdir(parents=True)
+                (keep / "mine.docx").write_bytes(b"student's own file")
+                store.save_manifest({"cm:9": {"version": "v", "files": ["old.pdf"], "course": "1", "dir": str(old)}})
+                cfg = Config(base_url="x", output_dir=str(root / "out"), folders="week")
+                snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], excluded=["cm:9"])
+                self.assertEqual(len(download.remove_excluded(snap, cfg)), 1)
+                self.assertTrue((old / "old.pdf").exists())  # dry run deletes nothing
+                download.remove_excluded(snap, cfg, dry_run=False)
+                self.assertFalse(old.exists())  # file and emptied folder gone
+                self.assertTrue((keep / "mine.docx").exists())  # files it did not download are untouched
+                self.assertNotIn("cm:9", store.load_manifest())
+
+    def test_folder_setting(self):
+        self.assertEqual(Config().folder_style, "title")  # not chosen yet
+        self.assertEqual(Config(folders="week").folder_style, "week")
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"STUDY_RADAR_HOME": tmp}):
+                from study_radar.config import config_path, load_config
+
+                config_path().write_text(json.dumps({"base_url": "x", "by_section": False}), encoding="utf-8")
+                self.assertEqual(load_config().folder_style, "off")  # 0.3.x setting carried over
 
     def test_superseded_file_goes_to_old_versions(self):
         from study_radar.download import OLD_DIR, _archive_superseded

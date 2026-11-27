@@ -73,6 +73,8 @@ class Snapshot:
     announcements: list[Announcement] = field(default_factory=list)
     materials: list[Material] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # Materials left out as earlier years' leftovers or not shown on the course page.
+    excluded: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -88,6 +90,7 @@ class Snapshot:
             announcements=[Announcement(**x) for x in d.get("announcements", [])],
             materials=[Material(**x) for x in d.get("materials", [])],
             warnings=list(d.get("warnings", [])),
+            excluded=list(d.get("excluded", [])),
         )
 
     def course(self, course_id: str) -> Course | None:

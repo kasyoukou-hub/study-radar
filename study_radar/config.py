@@ -31,6 +31,9 @@ def default_output_dir() -> Path:
     return Path.home() / "Desktop" / APP_NAME
 
 
+FOLDER_STYLES = ("week", "title", "off")
+
+
 @dataclass
 class Config:
     platform: str = "moodle"
@@ -41,13 +44,19 @@ class Config:
     course_root: str = ""
     # Sub-folder created inside each course folder for downloaded files.
     course_subdir: str = "Moodle 原件"
-    # Put each file in a sub-folder per course section ("11 Week 11 ..."), in course order.
-    by_section: bool = True
+    # How downloaded files are grouped inside each course folder, chosen by the student:
+    # "week" -> "Week 02"; "title" -> the section title as the school wrote it;
+    # "off" -> no section folders. Empty means not chosen yet (treated as "title").
+    folders: str = ""
     # Manual course -> folder mapping, keyed by course short code (e.g. "ABC123").
     course_map: dict = field(default_factory=dict)
     # Per-course decision on letting the AI assistant read course materials:
     # {"ABC123": {"allowed": true, "note": "...", "decided_at": 1795780800}}
     ai_courses: dict = field(default_factory=dict)
+
+    @property
+    def folder_style(self) -> str:
+        return self.folders if self.folders in FOLDER_STYLES else "title"
 
     @property
     def output(self) -> Path:
@@ -80,6 +89,8 @@ def load_config() -> Config | None:
         return None
     raw = json.loads(path.read_text(encoding="utf-8"))
     known = {k: raw[k] for k in Config.__dataclass_fields__ if k in raw}
+    if "folders" not in raw and raw.get("by_section") is False:
+        known["folders"] = "off"  # setting from 0.3.x
     return Config(**known)
 
 

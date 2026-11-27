@@ -1,9 +1,10 @@
 """Download course materials keeping original file names.
 
-Layout: <course materials folder>/<section folder>/<original file name>, where the
-section folder is "<section number> <section title>" so folders sort in course
-order (normally the order of teaching weeks). Files the LMS hides from the course
-page go to HIDDEN_DIR. When a file is replaced by a newer version with a different
+Layout: <course materials folder>/<section folder>/<original file name>. The student
+chooses the section folder names (Config.folders): "week" gives "Week 02" for sections
+whose title names a teaching week, "title" keeps the section title as the school wrote
+it, "off" puts every file straight into the course folder. Files that belong to no
+visible section go to OTHER_DIR. When a file is replaced by a newer version with a different
 name, the old copy is moved to OLD_DIR instead of being deleted.
 
 When the target folder of already-downloaded files changes (a new course root, or
@@ -14,6 +15,7 @@ when asked to.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -25,11 +27,13 @@ from .models import Course, Material, Snapshot
 from .naming import long_path, safe_name
 from .platforms.base import Platform
 from .store import load_manifest, save_manifest
+from .weeks import week_numbers
 
-HIDDEN_DIR = "99 课程页上不显示的文件"
-UNSORTED_DIR = "00 未分栏目"
+OTHER_DIR = "其他文件"  # files that belong to no section (e.g. Canvas files outside modules)
 OLD_DIR = "_旧版本"
 SECTION_TITLE_MAX = 60
+LEADING_NUMBER = re.compile(r"^\s*\d+(?:\.\d+)*[.):_]?\s+")
+TRAILING_BRACKETS = re.compile(r"\s*[(\[（][^()\[\]（）]*[)\]）]*\s*$")
 
 
 def _want(snap: Snapshot, course_id: str, course_filter: str) -> bool:
@@ -39,28 +43,87 @@ def _want(snap: Snapshot, course_id: str, course_filter: str) -> bool:
     return bool(c) and course_filter.lower() in (c.code + " " + c.name).lower()
 
 
-def section_folder(m: Material) -> str:
-    if m.hidden:
-        return HIDDEN_DIR
+def _shorten(text: str) -> str:
+    text = safe_name(text, "")
+    if len(text) > SECTION_TITLE_MAX:
+        cut = text[:SECTION_TITLE_MAX]
+        text = cut.rsplit(" ", 1)[0] if " " in cut else cut
+    return text.rstrip(" .,;:_-")
+
+
+def section_label(title: str, style: str = "title", number: int | None = None) -> str:
+    """Folder name for one course section in the given style.
+
+    week:  'Academic Week 02 Class introductions (21-25 September 2026)' -> 'Week 02';
+           a title without a week keeps its words, without numbering or trailing brackets.
+    title: the title as written, with characters Windows does not allow replaced.
+    """
+    title = " ".join((title or "").split())
+    if style == "week":
+        weeks = week_numbers(title)
+        if weeks:
+            return f"Week {weeks[0]:02d}" + (f"-{weeks[-1]:02d}" if len(weeks) > 1 else "")
+        title = LEADING_NUMBER.sub("", title)
+        while True:
+            trimmed = TRAILING_BRACKETS.sub("", title)
+            if trimmed == title or not trimmed:
+                break
+            title = trimmed
+    return _shorten(title) or (f"Section {number}" if number is not None else OTHER_DIR)
+
+
+def _course_labels(course: Course | None, style: str) -> dict[int, str]:
+    """Folder name per section number. When two sections of one course would share a
+    name, the later one is named after its full title as the school wrote it; if even
+    that is taken, "第 N 个同名栏目" is added."""
+    out: dict[int, str] = {}
+    taken: set[str] = set()
+    for sec in sorted((course.sections if course else []) or [], key=lambda x: x.get("number") or 0):
+        num = sec.get("number")
+        if num is None or num in out:
+            continue
+        title = sec.get("title") or ""
+        label = section_label(title, style, num)
+        if label.lower() in taken:
+            label = section_label(title, "title", num)
+            n = 2
+            base = label
+            while label.lower() in taken:
+                label = f"{base} 第 {n} 个同名栏目"
+                n += 1
+        taken.add(label.lower())
+        out[num] = label
+    return out
+
+
+def section_folder(m: Material, course: Course | None = None, style: str = "title") -> str:
     if m.section_number is None:
-        return UNSORTED_DIR
-    title = safe_name(" ".join((m.section or "").split()), "")[:SECTION_TITLE_MAX].rstrip(". ")
-    return f"{m.section_number:02d} {title}".strip()
+        return OTHER_DIR
+    return _course_labels(course, style).get(m.section_number) or section_label(m.section or "", style, m.section_number)
 
 
 def material_dir(cfg: Config, course: Course, m: Material) -> Path:
     base, _ = materials_dir(cfg, course)
-    return base / section_folder(m) if cfg.by_section else base
+    style = cfg.folder_style
+    return base if style == "off" else base / section_folder(m, course, style)
+
+
+def style_examples(course: Course, limit: int = 4) -> list[tuple[str, str]]:
+    """(week, title) folder names for a few of a course's sections, to show the student."""
+    week, title = _course_labels(course, "week"), _course_labels(course, "title")
+    nums = [n for n in title if week.get(n) != title.get(n)] or list(title)
+    return [(week[n], title[n]) for n in nums[:limit]]
 
 
 def run(platform: Platform, snap: Snapshot, cfg: Config, course_filter: str = "", log=print) -> dict:
     manifest = load_manifest()
     counts = {"downloaded": 0, "unchanged": 0, "failed": 0, "skipped": 0, "archived": 0}
     failures: list[str] = []
+    deleted = remove_excluded(snap, cfg, course_filter, dry_run=False, manifest=manifest)
     pending = relocate(snap, cfg, course_filter, dry_run=True, manifest=manifest)
     if pending:
         # Never move files silently: the student confirms with `sr.py relocate --yes` first.
-        return {"counts": counts, "failures": failures, "roots": [], "pending_moves": pending}
+        return {"counts": counts, "failures": failures, "roots": [], "pending_moves": pending, "deleted": deleted}
     # Files written by earlier runs belong to their material; seed the ownership map.
     owners: dict[str, str] = {}
     for mid, entry in manifest.items():
@@ -100,10 +163,49 @@ def run(platform: Platform, snap: Snapshot, cfg: Config, course_filter: str = ""
         if status == "downloaded":
             counts["archived"] += _archive_superseded(known, entry.get("files", []), dest, root, log)
             for f in entry.get("files", []):
-                log(f"  下载  {c.short if c else ''} / {section_folder(m) if cfg.by_section else ''} / {f}")
+                log(f"  下载  {c.short if c else ''} / {material_dir(cfg, c, m).name} / {f}")
         manifest[m.id] = {"version": entry.get("version", ""), "files": entry.get("files", []), "course": m.course_id, "dir": str(dest)}
         save_manifest(manifest)  # save as we go so an interrupted run keeps its progress
-    return {"counts": counts, "failures": failures, "roots": sorted(roots), "removed": removed_from_lms(snap, manifest, course_filter)}
+    return {
+        "counts": counts,
+        "failures": failures,
+        "roots": sorted(roots),
+        "removed": removed_from_lms(snap, manifest, course_filter),
+        "deleted": deleted,
+    }
+
+
+def remove_excluded(snap: Snapshot, cfg: Config, course_filter: str = "", dry_run: bool = True, manifest=None) -> list[str]:
+    """Delete files downloaded earlier for materials now left out as earlier years'
+    leftovers or not shown on the course page (see current.py). Only files this tool
+    downloaded itself (listed in the manifest) are touched. Returns the paths."""
+    own_manifest = manifest is None
+    manifest = load_manifest() if own_manifest else manifest
+    excluded = set(snap.excluded)
+    out: list[str] = []
+    dirs: set[Path] = set()
+    roots: set[Path] = {cfg.output / "课件"}
+    for mid in [k for k in manifest if k in excluded]:
+        entry = manifest[mid]
+        c = snap.course(entry.get("course", ""))
+        if not c or not _want(snap, c.id, course_filter):
+            continue
+        roots.add(materials_dir(cfg, c)[0])
+        base = Path(entry.get("dir", ""))
+        for f in entry.get("files", []):
+            p = base / f
+            if os.path.exists(long_path(p)):
+                out.append(str(p))
+                dirs.add(p.parent)
+                if not dry_run:
+                    os.remove(long_path(p))
+        if not dry_run:
+            del manifest[mid]
+    if not dry_run:
+        if own_manifest:
+            save_manifest(manifest)
+        _remove_empty_dirs(dirs, roots, cfg)
+    return out
 
 
 def _archive_superseded(known: dict | None, new_files: list[str], dest: Path, root: Path, log) -> int:

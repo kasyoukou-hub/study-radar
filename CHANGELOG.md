@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-11-27
+
+- Section folder names are now the student's choice: `setup --folders week|title|off`. `week` gives "Week 02" (sections without a week keep a short title without numbering or trailing brackets); `title` keeps the section title as the school wrote it; `off` puts files straight into the course folder. Folders no longer start with a section number. `map --styles` shows each style using the student's own courses; the assistant asks before the first download. Replaces `--by-section` (an existing `off` setting is kept).
+- Only this academic year's content is downloaded. Sections whose title carries a full date from before the start of the course's academic year (leftovers from copying an old course) and files in sections hidden from students are left out, and copies downloaded earlier are deleted by `download`, which lists them. Only files study-radar downloaded itself are deleted.
+- Files that belong to no section now go to "其他文件" (was "00 未分栏目").
+- When two sections of one course would get the same folder name, the later one is named after its full title.
+
 ## 0.3.1 — 2026-11-27
 
 - `relocate` now also removes the empty folders left at the old location (for example a course folder's download sub-folder after moving files back to the output folder). The student's own folders are never removed.

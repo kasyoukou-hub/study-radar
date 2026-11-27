@@ -33,10 +33,12 @@ def _cfg() -> Config:
 
 
 def _need_snapshot():
+    from .current import keep_current
+
     snap = load_snapshot()
     if not snap:
         raise NotReady("还没有数据，先运行 sr.py sync。")
-    return snap
+    return keep_current(snap)  # also tidies snapshots saved by older versions
 
 
 def _find_course(snap, query: str):
@@ -59,7 +61,8 @@ def _print_cfg(cfg: Config) -> None:
     print(f"  课程总文件夹：{cfg.course_root or '（未设置，课件放在输出文件夹的「课件」里）'}")
     if cfg.course_root or cfg.course_map:
         print(f"  课程文件夹里的下载子文件夹：{cfg.course_subdir or '（直接放在课程文件夹里）'}")
-    print(f"  按栏目（周次）分文件夹：{'是' if cfg.by_section else '否'}")
+    names = {"week": "week（Week 02）", "title": "title（栏目原标题）", "off": "off（不分栏目文件夹）"}
+    print(f"  课件文件夹命名：{names[cfg.folder_style]}{'' if cfg.folders else '（还没选，暂用 title）'}")
     for k, v in cfg.course_map.items():
         print(f"  手动对应：{k} → {v}")
     if cfg.hidden_courses:
@@ -83,8 +86,8 @@ def cmd_setup(a) -> int:
         cfg.hidden_courses = [x.strip() for x in a.hide.split(",") if x.strip()]
     if a.course_root is not None:
         cfg.course_root = os.path.abspath(os.path.expanduser(a.course_root)) if a.course_root else ""
-    if a.by_section is not None:
-        cfg.by_section = a.by_section == "on"
+    if a.folders:
+        cfg.folders = a.folders
     if a.course_subdir is not None:
         cfg.course_subdir = a.course_subdir.strip().strip("/\\")
     for item in a.map or []:
@@ -160,7 +163,9 @@ def cmd_status(a) -> int:
 def _collect(cfg: Config, interactive: bool):
     p = get_platform(cfg.platform, cfg.base_url)
     p.ensure_login(interactive=interactive)
-    snap = p.collect(hidden=cfg.hidden_courses)
+    from .current import keep_current
+
+    snap = keep_current(p.collect(hidden=cfg.hidden_courses))
     save_snapshot(snap)
     return p, snap
 
@@ -272,6 +277,20 @@ def cmd_map(a) -> int:
 
     cfg = _cfg()
     snap = _need_snapshot()
+    if a.styles:
+        from .download import style_examples
+
+        print(f"课件文件夹命名（现在：{cfg.folder_style}{'' if cfg.folders else '，还没选'}）。用你的课程举例：")
+        for c in snap.courses:
+            ex = style_examples(c)
+            if not ex:
+                continue
+            print(f"\n{c.short} {c.name}")
+            for week, title in ex:
+                print(f"  week：{week}\n  title：{title}\n")
+        print("off：不分栏目文件夹，所有文件直接放在课程文件夹里。")
+        print("不属于任何可见栏目的文件，在 week 和 title 下都放进「其他文件」。设置：sr.py setup --folders week|title|off")
+        return EXIT_OK
     for c in snap.courses:
         folder, how = materials_dir(cfg, c)
         print(f"{c.short:<10} {c.name}\n           → {folder}（{how}）")
@@ -324,6 +343,13 @@ def cmd_download(a) -> int:
     )
     if c.get("archived"):
         print(f"被新版本替换的旧文件 {c['archived']} 个，已移到各课程的「_旧版本」文件夹。")
+    deleted = res.get("deleted") or []
+    if deleted:
+        print(f"删除了 {len(deleted)} 个之前下载的往年遗留或课程页上没有的文件：")
+        for r in deleted[:30]:
+            print(f"  {r}")
+        if len(deleted) > 30:
+            print(f"  ……另有 {len(deleted) - 30} 个")
     for r in res["roots"]:
         print(f"  {r}")
     removed = res.get("removed") or []
@@ -433,7 +459,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--hide", help="不想看到的课程，逗号分隔，按代码或名字的一部分匹配；传空字符串清除")
     s.add_argument("--course-root", help="你自己的课程总文件夹（每门课一个子文件夹）；传空字符串取消")
     s.add_argument("--course-subdir", help="课程文件夹里放下载文件的子文件夹名，默认「Moodle 原件」；传空字符串表示直接放进课程文件夹")
-    s.add_argument("--by-section", choices=["on", "off"], help="课件按课程栏目（周次）分文件夹，默认 on")
+    s.add_argument("--folders", choices=["week", "title", "off"], help="课件文件夹怎么命名：week = Week 02；title = 栏目原标题；off = 不分栏目文件夹")
     s.add_argument("--map", action="append", metavar="代码=文件夹", help="手动指定某门课的文件夹；文件夹留空表示取消")
     s.add_argument("--allow-ai", action="append", metavar="代码", help="允许助手读这门课的课件（生成学习页）")
     s.add_argument("--deny-ai", action="append", metavar="代码", help="不允许助手读这门课的课件")
@@ -466,7 +492,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--include-ec", action="store_true", help="也导出 EC/late 截止日期")
     s.set_defaults(fn=cmd_ics)
 
-    sub.add_parser("map", help="列出每门课的课件会放到哪个文件夹").set_defaults(fn=cmd_map)
+    s = sub.add_parser("map", help="列出每门课的课件会放到哪个文件夹")
+    s.add_argument("--styles", action="store_true", help="用你自己课程的栏目举例，对比各种文件夹命名")
+    s.set_defaults(fn=cmd_map)
 
     s = sub.add_parser("relocate", help="课程文件夹设置改变后，把之前下载的文件移过去")
     s.add_argument("--course")
