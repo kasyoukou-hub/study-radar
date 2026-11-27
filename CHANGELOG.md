@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 — 2026-11-27
+
+- `relocate` now also removes the empty folders left at the old location (for example a course folder's download sub-folder after moving files back to the output folder). The student's own folders are never removed.
+
 ## 0.3.0 — 2026-11-27
 
 - Downloads are sorted into one folder per course section ("<number> <title>", usually teaching weeks) inside each course's materials folder; files hidden from the course page go to "99 课程页上不显示的文件". `setup --by-section on|off` (default on); `relocate` lists and moves existing files.

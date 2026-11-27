@@ -178,16 +178,25 @@ def relocate(snap: Snapshot, cfg: Config, course_filter: str = "", dry_run: bool
             log(f"  已把 {len(moves)} 个之前下载的文件移到新位置")
         if own_manifest:
             save_manifest(manifest)
-        _remove_empty_dirs({Path(src).parent for src, _ in moves}, roots | {cfg.output / "课件"})
+        _remove_empty_dirs({Path(src).parent for src, _ in moves}, roots | {cfg.output / "课件"}, cfg)
     return moves
 
 
-def _remove_empty_dirs(dirs: set[Path], roots: set[Path]) -> None:
-    """Remove folders emptied by moving files out, only strictly inside folders this tool
-    manages (the roots themselves, e.g. "Moodle 原件", are kept)."""
-    keep = {r.resolve() for r in roots if str(r)}
+def _is_managed(d: Path, cfg: Config) -> bool:
+    """Folders this tool creates: anything inside <output>/课件, or a course's download
+    sub-folder (named cfg.course_subdir, e.g. "Moodle 原件") and anything inside it."""
+    default_root = (cfg.output / "课件").resolve()
+    if default_root in d.parents:
+        return True
+    return bool(cfg.course_subdir) and any(x.name == cfg.course_subdir for x in (d, *d.parents))
+
+
+def _remove_empty_dirs(dirs: set[Path], keep: set[Path], cfg: Config) -> None:
+    """After moving files out, remove the folders left empty -- only folders this tool
+    manages, never the current download roots and never a student's own course folder."""
+    keep = {r.resolve() for r in keep if str(r)}
     for d in sorted(dirs, key=lambda p: len(str(p)), reverse=True):
         d = d.resolve()
-        while d.is_dir() and d not in keep and any(r in d.parents for r in keep) and not any(d.iterdir()):
+        while d.is_dir() and d not in keep and _is_managed(d, cfg) and not any(d.iterdir()):
             d.rmdir()
             d = d.parent

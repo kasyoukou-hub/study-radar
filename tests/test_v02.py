@@ -103,6 +103,26 @@ class CourseFolderTest(unittest.TestCase):
                 self.assertFalse(new.parent.exists())
                 self.assertTrue((root / "courses" / "CD5678 Law" / "Moodle 原件").exists())
 
+    def test_moving_out_of_course_folders_cleans_up(self):
+        from study_radar import download, store
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.dict(os.environ, {"STUDY_RADAR_HOME": str(root / "state")}):
+                course = root / "courses" / "CD5678 Law"
+                week = course / "Moodle 原件" / "03 Week 3"
+                week.mkdir(parents=True)
+                (week / "a.pdf").write_bytes(b"x")
+                (course / "my notes.md").write_text("mine")
+                store.save_manifest({"cm:1": {"version": "v", "files": ["a.pdf"], "course": "1", "dir": str(week)}})
+                cfg = Config(base_url="x", output_dir=str(root / "out"))  # no course root any more
+                mat = Material("cm:1", "1", "Slides", "resource", section="Week 3", section_number=3, downloadable=True)
+                snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], materials=[mat])
+                download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
+                self.assertTrue((root / "out" / "课件" / "Law" / "03 Week 3" / "a.pdf").exists())
+                self.assertFalse((course / "Moodle 原件").exists())  # emptied download folder removed
+                self.assertTrue((course / "my notes.md").exists())  # the student's own folder untouched
+
     def test_section_folder_names(self):
         from study_radar.download import HIDDEN_DIR, UNSORTED_DIR, section_folder
 
