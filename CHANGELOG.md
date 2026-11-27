@@ -1,0 +1,30 @@
+# Changelog
+
+## 0.2.1 — 2026-11-27
+
+- School-neutral: no built-in school address (the first `setup` needs `--url`), no school names in docs or code, dates written in titles are read in the computer's time zone, example course codes are fictional.
+- `update` names its backup after the version it replaces.
+
+## 0.2.0 — 2026-11-27
+
+- **Course folders**: `setup --course-root` downloads each course's files into the student's own course folder (matched by course code, or `--map CODE=folder`), inside a dedicated sub-folder (default `Moodle 原件`). `map` shows the mapping; `relocate` lists files to move after a change and moves them only with `--yes`.
+- **Scheduled checks**: `check` syncs quietly and prints only changes and deadlines within 48 hours (also saved to `~/.study-radar/data/last_check.txt`). SKILL.md explains scheduling with the assistant's own scheduler or the operating system's.
+- **Announcement text**: the body of recent announcements is fetched once and shown as an excerpt in the weekly list and in `check`.
+- **Calendar export**: `ics` writes `Deadlines.ics` (also refreshed by every sync), with a reminder one day before.
+- **Study pages**: `policy` searches course instruction files and downloaded docx/pptx for AI-use rules and lists PDFs to read; `setup --allow-ai/--deny-ai` records the student's decision; `study` lists this week's materials for the assistant, following `references/study-page.md`.
+- **This week detection** from dates and week numbers in section titles (the LMS "current" flag is often stale).
+- **Self-update**: `update` installs the latest GitHub Release into the folder the skill runs from, with a backup; git checkouts are never overwritten.
+- **Canvas adapter (experimental)**: token login via `sr.py token`, courses, assignments with submission state, modules, announcements and file downloads. Tested against a fake server only.
+- **Codex and other assistants**: SKILL.md is assistant-neutral and explains Codex sandbox limits; README lists install paths; DEVELOPMENT.md for contributors.
+
+## 0.1.0 — 2026-11-27
+
+First release.
+
+- Moodle sign-in in a browser window opened for the student (Edge, Chrome or Playwright Chromium); only the session cookies are kept. Expired sessions are refreshed silently when the school's single sign-on still remembers the browser.
+- Collects in-progress courses, deadlines (action events plus calendar months), announcements and the course material list.
+- Deadline radar (HTML): counts by urgency, the most urgent item, clashes between courses within 72 hours, next item per course, live countdown.
+- Weekly list (Markdown): due this week and next, within three weeks, announcements from the last 7 days, changes since the previous sync.
+- Deadlines written into titles as "Initial Due Date" are used instead of the calendar time; "EC/late" deadlines are listed separately.
+- Material download keeping Moodle's original file names, following pluginfile.php redirects to pre-signed S3 links without sending the Moodle cookie; unchanged files are skipped; files with the same name get an `[id]` suffix; long Windows paths are supported.
+- Canvas adapter stub with the planned API design.
