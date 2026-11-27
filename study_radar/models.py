@@ -60,6 +60,7 @@ class Material:
     section: str = ""
     section_number: int | None = None
     downloadable: bool = False
+    hidden: bool = False  # reachable by link but not shown on the course page
 
 
 @dataclass

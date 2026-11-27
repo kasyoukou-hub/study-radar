@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-11-27
+
+- Downloads are sorted into one folder per course section ("<number> <title>", usually teaching weeks) inside each course's materials folder; files hidden from the course page go to "99 课程页上不显示的文件". `setup --by-section on|off` (default on); `relocate` lists and moves existing files.
+- When a material is replaced by a newer version with a different file name, the old copy is moved to `_旧版本` instead of staying next to the new one.
+- `download` reports local files whose material is no longer on the platform (they are kept).
+
 ## 0.2.2 — 2026-11-27
 
 - Documentation: Canvas is a regular supported platform; wording simplified.

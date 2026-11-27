@@ -6,4 +6,4 @@ The project name lives here and in SKILL.md only, so a rename touches two places
 
 APP_NAME = "study-radar"
 REPO = "kasyoukou-hub/study-radar"  # GitHub owner/name used by `sr.py update`
-__version__ = "0.2.2"
+__version__ = "0.3.0"

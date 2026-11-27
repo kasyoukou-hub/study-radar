@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from study_radar import ics, updater  # noqa: E402
 from study_radar.config import Config  # noqa: E402
 from study_radar.courses import match_course_folder, materials_dir  # noqa: E402
-from study_radar.models import Course, Snapshot, Task  # noqa: E402
+from study_radar.models import Course, Material, Snapshot, Task  # noqa: E402
 from study_radar.naming import html_to_text  # noqa: E402
 from study_radar.platforms.canvas import iso_ts, next_link  # noqa: E402
 from study_radar.platforms.moodle import parse_first_post  # noqa: E402
@@ -86,15 +86,46 @@ class CourseFolderTest(unittest.TestCase):
                 store.save_manifest({"cm:1": {"version": "v", "files": ["a.pdf"], "course": "1", "dir": str(old)}})
                 (root / "courses" / "CD5678 Law").mkdir(parents=True)
                 cfg = Config(base_url="x", output_dir=str(root / "out"), course_root=str(root / "courses"))
-                snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")])
+                mat = Material("cm:1", "1", "Slides", "resource", section="Week 3 (w/c 5 Oct)", section_number=3, downloadable=True)
+                snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], materials=[mat])
                 plan = download.relocate(snap, cfg, dry_run=True)
                 self.assertEqual(len(plan), 1)
                 self.assertTrue((old / "a.pdf").exists())  # dry run moves nothing
                 download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
-                new = root / "courses" / "CD5678 Law" / "Moodle 原件" / "a.pdf"
+                new = root / "courses" / "CD5678 Law" / "Moodle 原件" / "03 Week 3 (w_c 5 Oct)" / "a.pdf"
                 self.assertTrue(new.exists())
                 self.assertFalse(old.exists())  # emptied download folder removed
                 self.assertEqual(store.load_manifest()["cm:1"]["dir"], str(new.parent))
+                # switching section folders off moves it back up, and the empty week folder goes
+                cfg.by_section = False
+                download.relocate(snap, cfg, dry_run=False, log=lambda *_: None)
+                self.assertTrue((root / "courses" / "CD5678 Law" / "Moodle 原件" / "a.pdf").exists())
+                self.assertFalse(new.parent.exists())
+                self.assertTrue((root / "courses" / "CD5678 Law" / "Moodle 原件").exists())
+
+    def test_section_folder_names(self):
+        from study_radar.download import HIDDEN_DIR, UNSORTED_DIR, section_folder
+
+        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource", section="Week 11:  Trade", section_number=11)), "11 Week 11_ Trade")
+        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource", hidden=True, section_number=3)), HIDDEN_DIR)
+        self.assertEqual(section_folder(Material("cm:1", "1", "x", "resource")), UNSORTED_DIR)
+
+    def test_superseded_file_goes_to_old_versions(self):
+        from study_radar.download import OLD_DIR, _archive_superseded
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "Moodle 原件"
+            week = root / "05 Week 5"
+            week.mkdir(parents=True)
+            (week / "Slides v1.pdf").write_bytes(b"old")
+            (week / "Slides v2.pdf").write_bytes(b"new")
+            known = {"files": ["Slides v1.pdf"], "dir": str(week)}
+            n = _archive_superseded(known, ["Slides v2.pdf"], week, root, log=lambda *_: None)
+            self.assertEqual(n, 1)
+            self.assertFalse((week / "Slides v1.pdf").exists())
+            self.assertEqual((root / OLD_DIR / "Slides v1.pdf").read_bytes(), b"old")
+            # same name overwritten in place: nothing to archive
+            self.assertEqual(_archive_superseded({"files": ["Slides v2.pdf"], "dir": str(week)}, ["Slides v2.pdf"], week, root, log=lambda *_: None), 0)
 
 
 class IcsTest(unittest.TestCase):

@@ -230,7 +230,9 @@ class MoodlePlatform(Platform):
             module = cm.get("module")
             if module not in MATERIAL_MODULES or not cm.get("uservisible", True):
                 continue
-            sec = sections.get(str(cm.get("sectionid"))) or {}
+            sec = sections.get(str(cm.get("sectionid")))
+            hidden = sec is None or bool(cm.get("stealth"))
+            sec = sec or {}
             out.append(
                 Material(
                     id=f"cm:{cm['id']}",
@@ -241,6 +243,7 @@ class MoodlePlatform(Platform):
                     section=html.unescape(sec.get("title") or ""),
                     section_number=sec.get("number"),
                     downloadable=module in DOWNLOADABLE,
+                    hidden=hidden,
                 )
             )
         return out

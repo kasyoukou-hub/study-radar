@@ -59,6 +59,7 @@ def _print_cfg(cfg: Config) -> None:
     print(f"  课程总文件夹：{cfg.course_root or '（未设置，课件放在输出文件夹的「课件」里）'}")
     if cfg.course_root or cfg.course_map:
         print(f"  课程文件夹里的下载子文件夹：{cfg.course_subdir or '（直接放在课程文件夹里）'}")
+    print(f"  按栏目（周次）分文件夹：{'是' if cfg.by_section else '否'}")
     for k, v in cfg.course_map.items():
         print(f"  手动对应：{k} → {v}")
     if cfg.hidden_courses:
@@ -82,6 +83,8 @@ def cmd_setup(a) -> int:
         cfg.hidden_courses = [x.strip() for x in a.hide.split(",") if x.strip()]
     if a.course_root is not None:
         cfg.course_root = os.path.abspath(os.path.expanduser(a.course_root)) if a.course_root else ""
+    if a.by_section is not None:
+        cfg.by_section = a.by_section == "on"
     if a.course_subdir is not None:
         cfg.course_subdir = a.course_subdir.strip().strip("/\\")
     for item in a.map or []:
@@ -316,11 +319,19 @@ def cmd_download(a) -> int:
         return EXIT_MOVE
     c = res["counts"]
     print(
-        f"课件下载完成：新下载 {c['downloaded']}，没变化跳过 {c['unchanged']}，"
+        f"课件下载完成：新下载或更新 {c['downloaded']}，已是最新 {c['unchanged']}，"
         f"失败 {c['failed']}，不是文件（网址、页面等）{c['skipped']}。"
     )
+    if c.get("archived"):
+        print(f"被新版本替换的旧文件 {c['archived']} 个，已移到各课程的「_旧版本」文件夹。")
     for r in res["roots"]:
         print(f"  {r}")
+    removed = res.get("removed") or []
+    if removed:
+        print()
+        print(f"{len(removed)} 个本地文件在平台上已经找不到（可能被老师删除或替换），仍保留在原处：")
+        for r in removed[:30]:
+            print(f"  {r}")
     return EXIT_FAILED if c["failed"] else EXIT_OK
 
 
@@ -422,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--hide", help="不想看到的课程，逗号分隔，按代码或名字的一部分匹配；传空字符串清除")
     s.add_argument("--course-root", help="你自己的课程总文件夹（每门课一个子文件夹）；传空字符串取消")
     s.add_argument("--course-subdir", help="课程文件夹里放下载文件的子文件夹名，默认「Moodle 原件」；传空字符串表示直接放进课程文件夹")
+    s.add_argument("--by-section", choices=["on", "off"], help="课件按课程栏目（周次）分文件夹，默认 on")
     s.add_argument("--map", action="append", metavar="代码=文件夹", help="手动指定某门课的文件夹；文件夹留空表示取消")
     s.add_argument("--allow-ai", action="append", metavar="代码", help="允许助手读这门课的课件（生成学习页）")
     s.add_argument("--deny-ai", action="append", metavar="代码", help="不允许助手读这门课的课件")

@@ -41,6 +41,8 @@ class Config:
     course_root: str = ""
     # Sub-folder created inside each course folder for downloaded files.
     course_subdir: str = "Moodle 原件"
+    # Put each file in a sub-folder per course section ("11 Week 11 ..."), in course order.
+    by_section: bool = True
     # Manual course -> folder mapping, keyed by course short code (e.g. "ABC123").
     course_map: dict = field(default_factory=dict)
     # Per-course decision on letting the AI assistant read course materials:
