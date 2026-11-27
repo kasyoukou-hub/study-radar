@@ -330,6 +330,14 @@ def cmd_download(a) -> int:
     p = get_platform(cfg.platform, cfg.base_url)
     p.ensure_login(interactive=not a.no_browser)
     res = download.run(p, snap, cfg, course_filter=a.course or "")
+    deleted = res.get("deleted") or []
+    if deleted:
+        print(f"删除了 {len(deleted)} 个之前下载的往年遗留或课程页上没有的文件：")
+        for r in deleted[:30]:
+            print(f"  {r}")
+        if len(deleted) > 30:
+            print(f"  ……另有 {len(deleted) - 30} 个")
+        print()
     if res.get("pending_moves"):
         moves = res["pending_moves"]
         print(f"先要处理：有 {len(moves)} 个之前下载的文件需要移到新的课程文件夹，下载暂停。")
@@ -343,13 +351,6 @@ def cmd_download(a) -> int:
     )
     if c.get("archived"):
         print(f"被新版本替换的旧文件 {c['archived']} 个，已移到各课程的「_旧版本」文件夹。")
-    deleted = res.get("deleted") or []
-    if deleted:
-        print(f"删除了 {len(deleted)} 个之前下载的往年遗留或课程页上没有的文件：")
-        for r in deleted[:30]:
-            print(f"  {r}")
-        if len(deleted) > 30:
-            print(f"  ……另有 {len(deleted) - 30} 个")
     for r in res["roots"]:
         print(f"  {r}")
     removed = res.get("removed") or []
