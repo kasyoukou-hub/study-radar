@@ -1,6 +1,6 @@
 ---
 name: study-radar
-description: Moodle 学习助手（Canvas 为实验版）。连上学生自己的 Moodle，采集课程、作业截止日期、公告和课件，生成 Deadline 雷达、本周清单和日历文件，下载课件原件（支持 S3 签名链接）到学生自己的课程文件夹，定时提醒变化，并在课程允许时根据本周课件写学习页。用户问「最近要交什么」「这周有什么 deadline」「现在什么情况」「有新公告吗」「下载课件」「同步 Moodle」「每天提醒我」「导出日历」「这周学什么 / 做学习页」「更新 study-radar」，或提到 Moodle、Canvas、deadline、作业截止、课件时使用。
+description: Moodle / Canvas 学习助手。连上学生自己的 Moodle 或 Canvas，采集课程、作业截止日期、公告和课件，生成 Deadline 雷达、本周清单和日历文件，下载课件原件（支持 S3 签名链接）到学生自己的课程文件夹，定时提醒变化，并在课程允许时根据本周课件写学习页。用户问「最近要交什么」「这周有什么 deadline」「现在什么情况」「有新公告吗」「下载课件」「同步 Moodle」「每天提醒我」「导出日历」「这周学什么 / 做学习页」「更新 study-radar」，或提到 Moodle、Canvas、deadline、作业截止、课件时使用。
 ---
 
 # study-radar

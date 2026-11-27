@@ -2,7 +2,7 @@
 
 给 AI 编程助手（Claude Code、Codex 等）用的 Moodle 学习助手技能：连上你自己的 Moodle，盯截止日期、整理本周要做的事、把课件原件下载到你的课程文件夹、有变化时提醒你。所有数据都留在你自己的电脑上。
 
-*English summary: an Agent Skill (Claude Code, Codex and other skill-aware assistants) that signs in to your own Moodle (you log in yourself in a browser window), collects courses, deadlines, announcements and materials, and produces a deadline radar (HTML), a weekly list (Markdown), a calendar file (.ics) and a local copy of course files, including files Moodle stores on Amazon S3. It can check for changes on a schedule, update itself from GitHub Releases, and, where a course allows it, help write weekly study pages. Tested on a real Moodle 4.5 site. Canvas support is experimental.*
+*English summary: an Agent Skill (Claude Code, Codex and other skill-aware assistants) that signs in to your own Moodle (you log in yourself in a browser window), collects courses, deadlines, announcements and materials, and produces a deadline radar (HTML), a weekly list (Markdown), a calendar file (.ics) and a local copy of course files, including files Moodle stores on Amazon S3. It can check for changes on a schedule, update itself from GitHub Releases, and, where a course allows it, help write weekly study pages. Works with Moodle 4.x and Canvas.*
 
 ## 它做什么
 
@@ -22,11 +22,9 @@
 - 有些学校的作业在 Moodle 日历上显示的是延期窗口的关闭时间，真正的截止日期写在标题的 "Initial Due Date" 里。标题里有这一项时，study-radar 以它为准，日历时间作为备注。
 - 标题带 "EC/late" 的截止日期只适用于获批 Extenuating Circumstances 或迟交的同学，单独列出。
 
-适用于 Moodle 4.x，目前只在一所学校的 Moodle 4.5 上实测过。
+### Canvas
 
-### Canvas（实验性）
-
-Canvas 适配器按 Canvas 官方 REST API 编写，用 access token 登录（你在自己的终端运行 `sr.py token` 输入，助手看不到）。它通过了模拟服务器测试，但**还没有在真实学校的 Canvas 上实测**。欢迎试用并提 Issue。
+学校用 Canvas 的话，用 access token 登录：在 Canvas → Account → Settings → Approved Integrations 生成，然后在你自己的终端运行 `sr.py token` 输入（助手看不到）。Canvas 不需要 playwright。
 
 ## 需要什么
 

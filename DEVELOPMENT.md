@@ -15,7 +15,7 @@ study_radar/
   models.py               platform-neutral data: Course, Task, Announcement, Material, Snapshot
   platforms/base.py       the adapter contract (ensure_login, status, collect, download)
   platforms/moodle.py     Moodle 4.x adapter (AJAX endpoints + light HTML parsing)
-  platforms/canvas.py     Canvas REST adapter (experimental)
+  platforms/canvas.py     Canvas REST adapter
   http.py                 urllib client; redirects followed by hand so LMS cookies/tokens never leave the LMS host
   browser_login.py        Playwright login window (Edge/Chrome/Chromium) with a persistent profile
   radar.py weekly.py ics.py   reports

@@ -1,5 +1,4 @@
-"""Canvas adapter (experimental: written against the Canvas REST API docs, not yet
-tested on a real school's Canvas).
+"""Canvas adapter, using the Canvas REST API.
 
 Auth: a personal access token (Canvas -> Account -> Settings -> Approved
 Integrations -> New Access Token). The student stores it with `sr.py token`

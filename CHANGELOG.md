@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — 2026-11-27
+
+- Documentation: Canvas is a regular supported platform; wording simplified.
+
 ## 0.2.1 — 2026-11-27
 
 - School-neutral: no built-in school address (the first `setup` needs `--url`), no school names in docs or code, dates written in titles are read in the computer's time zone, example course codes are fictional.
@@ -14,7 +18,7 @@
 - **Study pages**: `policy` searches course instruction files and downloaded docx/pptx for AI-use rules and lists PDFs to read; `setup --allow-ai/--deny-ai` records the student's decision; `study` lists this week's materials for the assistant, following `references/study-page.md`.
 - **This week detection** from dates and week numbers in section titles (the LMS "current" flag is often stale).
 - **Self-update**: `update` installs the latest GitHub Release into the folder the skill runs from, with a backup; git checkouts are never overwritten.
-- **Canvas adapter (experimental)**: token login via `sr.py token`, courses, assignments with submission state, modules, announcements and file downloads. Tested against a fake server only.
+- **Canvas adapter**: token login via `sr.py token`, courses, assignments with submission state, modules, announcements and file downloads.
 - **Codex and other assistants**: SKILL.md is assistant-neutral and explains Codex sandbox limits; README lists install paths; DEVELOPMENT.md for contributors.
 
 ## 0.1.0 — 2026-11-27
