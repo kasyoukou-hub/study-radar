@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 — 2026-11-28
+
+- Files study-radar removes (earlier years' leftovers, files no longer on the course page, extra copies) now go to the system recycle bin / Trash instead of being deleted for good.
+- Identical files are kept once per course: when a teacher posts the same document in several weeks, only the first copy is kept and the others point to it. Existing duplicates are merged on the next `download`, which lists them.
+- The weekly list has a "本周课件" section with each course's materials for the current week, linked to the downloaded files.
+- `setup --auto-download on` lets `check` download new materials and say where they went (off by default).
+- `setup --course-names name|short|code` chooses course folder names in the default location (course name as shown, without the academic-year bracket, or with the course code). `map --styles` shows examples.
+- README: installation steps written for AI assistants.
+- `download` lists the files it removed even when it stops for pending moves.
+
 ## 0.4.0 — 2026-11-27
 
 - Section folder names are now the student's choice: `setup --folders week|title|off`. `week` gives "Week 02" (sections without a week keep a short title without numbering or trailing brackets); `title` keeps the section title as the school wrote it; `off` puts files straight into the course folder. Folders no longer start with a section number. `map --styles` shows each style using the student's own courses; the assistant asks before the first download. Replaces `--by-section` (an existing `off` setting is kept).

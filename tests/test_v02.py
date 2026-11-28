@@ -195,7 +195,8 @@ class CourseFolderTest(unittest.TestCase):
                 snap = Snapshot("moodle", "x", 0, courses=[Course("1", "CD5678", "Law")], excluded=["cm:9"])
                 self.assertEqual(len(download.remove_excluded(snap, cfg)), 1)
                 self.assertTrue((old / "old.pdf").exists())  # dry run deletes nothing
-                download.remove_excluded(snap, cfg, dry_run=False)
+                with mock.patch("study_radar.download.move_to_trash", side_effect=lambda q: os.remove(q) or True):
+                    download.remove_excluded(snap, cfg, dry_run=False)
                 self.assertFalse(old.exists())  # file and emptied folder gone
                 self.assertTrue((keep / "mine.docx").exists())  # files it did not download are untouched
                 self.assertNotIn("cm:9", store.load_manifest())

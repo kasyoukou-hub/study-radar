@@ -63,6 +63,10 @@ def _print_cfg(cfg: Config) -> None:
         print(f"  课程文件夹里的下载子文件夹：{cfg.course_subdir or '（直接放在课程文件夹里）'}")
     names = {"week": "week（Week 02）", "title": "title（栏目原标题）", "off": "off（不分栏目文件夹）"}
     print(f"  课件文件夹命名：{names[cfg.folder_style]}{'' if cfg.folders else '（还没选，暂用 title）'}")
+    if not (cfg.course_root or cfg.course_map):
+        cn = {"name": "name（平台上的课程名）", "short": "short（去掉学年括号）", "code": "code（课程代码 + 课程名）"}
+        print(f"  课程文件夹命名：{cn.get(cfg.course_names, cfg.course_names)}")
+    print(f"  定时检查时自动下载新课件：{'开' if cfg.auto_download else '关'}")
     for k, v in cfg.course_map.items():
         print(f"  手动对应：{k} → {v}")
     if cfg.hidden_courses:
@@ -88,6 +92,10 @@ def cmd_setup(a) -> int:
         cfg.course_root = os.path.abspath(os.path.expanduser(a.course_root)) if a.course_root else ""
     if a.folders:
         cfg.folders = a.folders
+    if a.course_names:
+        cfg.course_names = a.course_names
+    if a.auto_download:
+        cfg.auto_download = a.auto_download == "on"
     if a.course_subdir is not None:
         cfg.course_subdir = a.course_subdir.strip().strip("/\\")
     for item in a.map or []:
@@ -201,6 +209,24 @@ def cmd_sync(a) -> int:
     return EXIT_OK
 
 
+def _auto_download(cfg: Config, platform, snap) -> list[str]:
+    """`check` with auto_download on: fetch new materials and say where they went."""
+    from . import download, weekly
+    from .http import SessionExpired
+
+    got: list[str] = []
+    try:
+        res = download.run(platform, snap, cfg, log=lambda line: got.append(line.strip()))
+    except SessionExpired:
+        return ["自动下载没有进行：登录已过期，请运行 sr.py login。"]
+    if res.get("pending_moves"):
+        return [f"自动下载暂停：有 {len(res['pending_moves'])} 个旧文件要搬到新位置，请运行 sr.py relocate 查看。"]
+    out = ["已自动下载：" + x[len("下载"):].strip() for x in got if x.startswith("下载")]
+    out += [x for x in got if x.startswith(("相同", "失败"))]
+    weekly.write(snap, cfg.output, diff(load_snapshot(previous=True), snap))  # refresh links to the new files
+    return out
+
+
 def cmd_check(a) -> int:
     """Quiet sync for schedulers: print only what changed and what is due within 48 hours."""
     from .radar import code_of
@@ -223,6 +249,8 @@ def cmd_check(a) -> int:
         lines.append(f"新公告：{code_of(snap, an.course_id)} {an.title}" + (f" —— {body}" if body else ""))
     for m in ch.new_materials:
         lines.append(f"新课件：{code_of(snap, m.course_id)} {m.title}")
+    if cfg.auto_download and ch.new_materials and not ch.first_run:
+        lines += _auto_download(cfg, _p, snap)
     urgent = [t for t in snap.tasks if t.actionable and not t.secondary and t.due and now <= t.due <= now + 48 * 3600]
     for t in sorted(urgent, key=lambda t: t.due):
         lines.append(f"48 小时内到期：{code_of(snap, t.course_id)} {t.title} — {fmt_dt(t.due)}（{fmt_left(t.due, now)}）")
@@ -289,7 +317,15 @@ def cmd_map(a) -> int:
             for week, title in ex:
                 print(f"  week：{week}\n  title：{title}\n")
         print("off：不分栏目文件夹，所有文件直接放在课程文件夹里。")
-        print("不属于任何可见栏目的文件，在 week 和 title 下都放进「其他文件」。设置：sr.py setup --folders week|title|off")
+        print("不属于任何栏目的文件，在 week 和 title 下都放进「其他文件」。设置：sr.py setup --folders week|title|off")
+        if not (cfg.course_root or cfg.course_map) and snap.courses:
+            from .courses import course_folder_name
+
+            c = snap.courses[0]
+            print(f"\n课程文件夹（现在：{cfg.course_names}），以 {c.short} 为例：")
+            for style in ("name", "short", "code"):
+                print(f"  {style}：{course_folder_name(c, style)}")
+            print("设置：sr.py setup --course-names name|short|code")
         return EXIT_OK
     for c in snap.courses:
         folder, how = materials_dir(cfg, c)
@@ -332,7 +368,7 @@ def cmd_download(a) -> int:
     res = download.run(p, snap, cfg, course_filter=a.course or "")
     deleted = res.get("deleted") or []
     if deleted:
-        print(f"删除了 {len(deleted)} 个之前下载的往年遗留或课程页上没有的文件：")
+        print(f"{len(deleted)} 个之前下载的往年遗留或课程页上没有的文件已移到回收站：")
         for r in deleted[:30]:
             print(f"  {r}")
         if len(deleted) > 30:
@@ -351,6 +387,11 @@ def cmd_download(a) -> int:
     )
     if c.get("archived"):
         print(f"被新版本替换的旧文件 {c['archived']} 个，已移到各课程的「_旧版本」文件夹。")
+    dups = res.get("duplicates") or []
+    if dups:
+        print(f"{len(dups)} 个文件和同一门课里已有的文件完全一样，只保留了第一份（多出来的已移到回收站或没有保存）：")
+        for removed, kept in dups[:20]:
+            print(f"  {removed}\n    = {kept}")
     for r in res["roots"]:
         print(f"  {r}")
     removed = res.get("removed") or []
@@ -461,6 +502,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--course-root", help="你自己的课程总文件夹（每门课一个子文件夹）；传空字符串取消")
     s.add_argument("--course-subdir", help="课程文件夹里放下载文件的子文件夹名，默认「Moodle 原件」；传空字符串表示直接放进课程文件夹")
     s.add_argument("--folders", choices=["week", "title", "off"], help="课件文件夹怎么命名：week = Week 02；title = 栏目原标题；off = 不分栏目文件夹")
+    s.add_argument("--course-names", choices=["name", "short", "code"], help="默认位置里课程文件夹怎么命名：name = 平台上的课程名；short = 去掉学年括号；code = 课程代码 + 课程名")
+    s.add_argument("--auto-download", choices=["on", "off"], help="定时检查（check）发现新课件时顺便下载，默认 off")
     s.add_argument("--map", action="append", metavar="代码=文件夹", help="手动指定某门课的文件夹；文件夹留空表示取消")
     s.add_argument("--allow-ai", action="append", metavar="代码", help="允许助手读这门课的课件（生成学习页）")
     s.add_argument("--deny-ai", action="append", metavar="代码", help="不允许助手读这门课的课件")

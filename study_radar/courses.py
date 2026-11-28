@@ -9,6 +9,7 @@ folder, so the student's own files are never mixed with downloads.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .config import Config
@@ -45,8 +46,22 @@ def course_folder(cfg: Config, course: Course) -> tuple[Path | None, str]:
     return None, "未设置课程总文件夹"
 
 
+YEAR_BRACKET = re.compile(r"\s*[(\[（]\s*(?:19|20)\d\d\s*[/_\-–]\s*\d{2,4}\s*[)\]）]\s*$")
+
+
+def course_folder_name(course: Course, style: str = "name") -> str:
+    """'Business Communication 3 (2026/27)' -> name: as is; short: 'Business Communication 3';
+    code: 'M22596 Business Communication 3'."""
+    if style in ("short", "code"):
+        short = YEAR_BRACKET.sub("", course.name).strip() or course.name
+        name = f"{course.short} {short}" if style == "code" and course.short and course.short not in short else short
+    else:
+        name = course.name
+    return safe_name(name, course.id)
+
+
 def materials_dir(cfg: Config, course: Course) -> tuple[Path, str]:
     folder, how = course_folder(cfg, course)
     if folder is not None:
         return (folder / cfg.course_subdir) if cfg.course_subdir else folder, how
-    return cfg.output / "课件" / safe_name(course.name, course.id), f"默认位置（{how}）"
+    return cfg.output / "课件" / course_folder_name(course, cfg.course_names), f"默认位置（{how}）"

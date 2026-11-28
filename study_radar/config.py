@@ -32,6 +32,7 @@ def default_output_dir() -> Path:
 
 
 FOLDER_STYLES = ("week", "title", "off")
+COURSE_NAME_STYLES = ("name", "short", "code")
 
 
 @dataclass
@@ -48,6 +49,12 @@ class Config:
     # "week" -> "Week 02"; "title" -> the section title as the school wrote it;
     # "off" -> no section folders. Empty means not chosen yet (treated as "title").
     folders: str = ""
+    # Course folder names in the default location <output>/课件/: "name" = the course name
+    # as the platform shows it; "short" = without a trailing academic-year bracket;
+    # "code" = course code + short name.
+    course_names: str = "name"
+    # `check` also downloads new materials (off unless the student turns it on).
+    auto_download: bool = False
     # Manual course -> folder mapping, keyed by course short code (e.g. "ABC123").
     course_map: dict = field(default_factory=dict)
     # Per-course decision on letting the AI assistant read course materials:

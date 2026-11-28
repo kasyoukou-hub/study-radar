@@ -7,7 +7,7 @@
 ## 它做什么
 
 - **Deadline 雷达**（`Deadline雷达.html`）：按紧急程度分组，标出最急的一件、72 小时内多门课撞期、每门课的下一件；倒计时按打开页面的时间实时更新。
-- **本周清单**（`本周清单.md`）：本周、下周和 3 周内的截止，最近 7 天的公告（含正文摘要），和上次同步相比的变化。
+- **本周清单**（`本周清单.md`）：本周、下周和 3 周内的截止，本周各课的课件（点开就是下载好的文件），最近 7 天的公告（含正文摘要），和上次同步相比的变化。
 - **日历文件**（`Deadlines.ics`）：导入 Outlook、Google 日历或手机日历，到期前一天提醒。
 - **课件下载**：保留原文件名，没变化的跳过，按课程栏目分文件夹（文件夹叫 `Week 02`、照搬栏目标题或不分，由你选），被替换的旧版本单独保存。可以直接下载到你自己的课程文件夹（每门课里一个专用子文件夹，不碰你自己的文件）。学校把文件存在 Amazon S3 时，Moodle 会转到一个临时签名链接，study-radar 跟着跳过去，并且不会把你的登录信息发给 S3。
 - **定时提醒**：`sr.py check` 只报告变化和 48 小时内到期的作业，适合每天早上跑一次。
@@ -34,6 +34,19 @@
 - Canvas：不需要 playwright
 
 ## 安装
+
+### 让 AI 助手帮你装
+
+把本仓库的链接发给你的 AI 助手（Claude Code、Codex 等），说"帮我安装这个技能"。下面这段是写给助手看的：
+
+> 1. 先告诉用户你要下载和解压什么、放到哪里，得到同意再做。
+> 2. 从 `https://api.github.com/repos/kasyoukou-hub/study-radar/releases/latest` 找到名字形如 `study-radar-<版本>.zip` 的附件并下载。
+> 3. 解压到你读取技能的文件夹：Claude Code 是 `~/.claude/skills/`，Codex 是 `~/.agents/skills/`（较早版本是 `~/.codex/skills/`）。解压后应当是 `<技能文件夹>/study-radar/SKILL.md`，不要多套一层。
+> 4. 检查 Python 3.10 或更新。学校用 Moodle 的，安装 playwright（Windows：`py -3 -m pip install playwright`；macOS / Linux：`python3 -m pip install playwright`）；电脑上没有 Edge 或 Chrome 时再运行 `playwright install chromium`。Canvas 不需要这一步。
+> 5. 请用户开一个新会话，让技能生效。
+> 6. 在新会话里按 `SKILL.md` 的「第一次使用」操作：问用户学校的 Moodle 或 Canvas 网址，运行 `sr.py setup --url <网址>`，再由用户本人登录（Moodle：`sr.py login` 弹出浏览器窗口；Canvas：用户在自己的终端运行 `sr.py token`）。不要替用户输入账号密码。
+
+### 自己装
 
 从 [Releases](https://github.com/kasyoukou-hub/study-radar/releases) 下载最新的 `study-radar-<版本>.zip`，解压后把 `study-radar` 文件夹放到你的助手读取技能的位置：
 
@@ -76,6 +89,8 @@ git clone https://github.com/kasyoukou-hub/study-radar ~/.claude/skills/study-ra
 | `py -3 sr.py radar` / `week --print` / `ics` | 用上次的数据重新生成 |
 | `py -3 sr.py download [--course 代码]` | 下载课件 |
 | `py -3 sr.py setup --folders week\|title\|off` | 课件文件夹怎么命名：`Week 02` / 栏目原标题 / 不分栏目 |
+| `py -3 sr.py setup --course-names name\|short\|code` | 默认位置里课程文件夹怎么命名：平台上的课程名 / 去掉学年括号 / 加课程代码 |
+| `py -3 sr.py setup --auto-download on\|off` | 定时检查发现新课件时顺便下载（默认关） |
 | `py -3 sr.py map [--styles]` / `relocate [--yes]` | 查看课件位置（`--styles` 用你的课程对比各种命名）/ 设置改变后把旧文件搬过去（不加 `--yes` 只列清单） |
 | `py -3 sr.py policy --course 代码` | 查找课程关于 AI 使用的规定 |
 | `py -3 sr.py setup --allow-ai 代码` / `--deny-ai 代码` | 记录你的决定 |
@@ -86,7 +101,7 @@ git clone https://github.com/kasyoukou-hub/study-radar ~/.claude/skills/study-ra
 ## 数据和隐私
 
 - 雷达、清单、日历文件、学习页：输出文件夹（默认 `~/Desktop/study-radar/`）。
-- 课件：你的课程文件夹里的 `Moodle 原件`，或输出文件夹的 `课件/`；里面按你选的方式分栏目文件夹，不属于任何栏目的文件在 `其他文件`，旧版本放在 `_旧版本`。只下载本学年的内容：往年留下的旧栏目（标题里的日期早于本学年）和隐藏栏目里的文件不下载，之前下载过的会被删除。
+- 课件：你的课程文件夹里的 `Moodle 原件`，或输出文件夹的 `课件/`；里面按你选的方式分栏目文件夹，不属于任何栏目的文件在 `其他文件`，旧版本放在 `_旧版本`。只下载本学年的内容：往年留下的旧栏目（标题里的日期早于本学年）和隐藏栏目里的文件不下载，之前下载过的会移到回收站。同一门课里内容完全相同的文件只保留第一份。
 - 设置、登录会话、Canvas token、浏览器配置、缓存：`~/.study-radar/`。会话和 token 等于你的账号登录状态，不要分享这个文件夹。
 - 没有服务器，不上传任何东西。你让助手读的内容会经过你所用 AI 服务。
 - 很多学校对"把课程材料交给生成式 AI"有规定。study-radar 默认不让助手读课件，每门课由你决定。
